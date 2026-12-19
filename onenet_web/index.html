@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OneNET 环境监测 · 实时数据</title>
+<style>
+  :root {
+    --bg: #f2f5fa;
+    --card: #ffffff;
+    --text: #1b2430;
+    --muted: #6b7a90;
+    --line: #e3e9f2;
+    --blue: #2f6fed;
+    --temp: #e8590c;
+    --lux: #d99a00;
+    --ok: #22b573;
+    --warn: #f0a020;
+    --bad: #e5484d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 28px 18px 40px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+  h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 1px; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .status {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--line);
+    padding: 9px 14px; border-radius: 999px; font-size: 13px; color: #33404f;
+    box-shadow: 0 2px 10px rgba(30, 50, 80, .06);
+    white-space: nowrap;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #b6c2d1; box-shadow: 0 0 0 3px rgba(182,194,209,.25); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(34,181,115,.22); }
+  .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(240,160,32,.22); }
+  .dot.bad { background: var(--bad); box-shadow: 0 0 0 3px rgba(229,72,77,.22); }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card); border-radius: 16px; padding: 20px 22px 14px;
+    border: 1px solid var(--line); box-shadow: 0 8px 26px rgba(30, 50, 80, .07);
+    position: relative; overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px;
+  }
+  .card.temp::before { background: var(--temp); }
+  .card.lux::before { background: var(--lux); }
+
+  .label { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; color: #344256; }
+  .tag {
+    font-size: 11px; font-weight: 400; color: var(--muted);
+    background: #f1f4f9; border: 1px solid var(--line); border-radius: 6px; padding: 2px 7px;
+    font-family: Consolas, Menlo, monospace;
+  }
+  .value { margin: 12px 0 2px; font-size: 54px; font-weight: 700; line-height: 1.1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .card.temp .value { color: var(--temp); }
+  .card.lux .value { color: #b07d00; }
+  .unit { font-size: 18px; font-weight: 500; margin-left: 4px; color: var(--muted); }
+  .sub { font-size: 12px; color: var(--muted); min-height: 18px; }
+  canvas { display: block; width: 100%; height: 66px; margin-top: 10px; }
+
+  .meta {
+    margin-top: 20px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px;
+    font-size: 12.5px; color: #46566b; box-shadow: 0 2px 10px rgba(30, 50, 80, .05);
+  }
+  @media (max-width: 640px) { .meta { grid-template-columns: 1fr 1fr; } }
+  .meta b { display: block; color: var(--muted); font-weight: 500; margin-bottom: 3px; font-size: 11.5px; }
+  .meta .val { font-family: Consolas, Menlo, monospace; font-size: 12.5px; color: var(--text); }
+
+  .btn {
+    margin-left: 6px; border: 1px solid var(--blue); color: var(--blue); background: #fff;
+    border-radius: 7px; padding: 2px 9px; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover { background: #eef4ff; }
+  .btn:disabled { opacity: .45; cursor: default; }
+
+  footer { margin-top: 22px; color: var(--muted); font-size: 12px; line-height: 1.8; }
+  footer code { background: #e9eef6; border-radius: 4px; padding: 1px 5px; font-family: Consolas, Menlo, monospace; color: #3d4d63; }
+
+  .err {
+    margin-top: 16px; background: #fff1f1; border: 1px solid #f5c2c2; color: #a13a3a;
+    border-radius: 10px; padding: 10px 14px; font-size: 13px; line-height: 1.6;
+  }
+
+  .ctrl {
+    margin-top: 18px; background: var(--card); border: 1px solid var(--line);
+    border-radius: 16px; padding: 16px 22px;
+    box-shadow: 0 8px 26px rgba(30, 50, 80, .07);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  }
+  .led-state { display: flex; align-items: center; gap: 8px; margin-top: 9px; font-size: 13px; color: #344256; }
+  .led-dot {
+    width: 10px; height: 10px; border-radius: 50%; background: #c3ccd8;
+    box-shadow: 0 0 0 3px rgba(195, 204, 216, .25);
+  }
+  .led-dot.on {
+    background: #f0a020;
+    box-shadow: 0 0 0 4px rgba(240, 160, 32, .25), 0 0 12px rgba(240, 160, 32, .8);
+  }
+  .led-dot.off { background: #b6c2d1; }
+  .led-actions { display: flex; gap: 10px; }
+  .led-btn {
+    border: 0; border-radius: 10px; padding: 10px 22px; font-size: 14px; font-weight: 600;
+    color: #fff; cursor: pointer; transition: background .15s, opacity .15s;
+  }
+  .led-btn.on { background: #f0a020; }
+  .led-btn.on:hover { background: #dd9116; }
+  .led-btn.off { background: #64748b; }
+  .led-btn.off:hover { background: #526074; }
+  .led-btn.cur { box-shadow: 0 0 0 3px rgba(27, 36, 48, .22); }
+  .led-btn:disabled { opacity: .45; cursor: default; }
+  .led-msg { margin-top: 6px; font-size: 12px; color: var(--muted); min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>环境监测 · 实时数据</h1>
+      <p>STM32F103C8T6 + 光敏/热敏电阻 → ESP-01S(AT) → MQTT → OneNET → 本页面</p>
+    </div>
+    <div class="status">
+      <span id="dot" class="dot"></span>
+      <span id="statusText">连接中…</span>
+    </div>
+  </header>
+
+  <section class="cards">
+    <div class="card temp">
+      <div class="label">温度 <span class="tag">CurrentTemperature</span></div>
+      <div class="value"><span id="tempVal">--</span><span class="unit">℃</span></div>
+      <div class="sub" id="tempTime">等待数据…</div>
+      <canvas id="tempChart" height="66"></canvas>
+    </div>
+    <div class="card lux">
+      <div class="label">光照度 <span class="tag">LightLux</span></div>
+      <div class="value"><span id="luxVal">--</span><span class="unit">lx</span></div>
+      <div class="sub" id="luxTime">等待数据…</div>
+      <canvas id="luxChart" height="66"></canvas>
+    </div>
+  </section>
+
+  <section class="ctrl">
+    <div>
+      <div class="label">LED 远程开关 <span class="tag">led</span></div>
+      <div class="led-state"><span id="ledDot" class="led-dot"></span><span id="ledText">状态未知（等待设备上报）</span></div>
+      <div class="led-msg" id="ledMsg">下发属性写入 OneNET，经 MQTT 到 ESP-01S，再由 STM32 控制 PB0 上的 LED</div>
+    </div>
+    <div class="led-actions">
+      <button id="ledOnBtn" class="led-btn on" type="button">开灯</button>
+      <button id="ledOffBtn" class="led-btn off" type="button">关灯</button>
+    </div>
+  </section>
+
+  <section class="meta">
+    <div><b>设备</b><span class="val" id="metaDevice">--</span></div>
+    <div><b>产品 ID</b><span class="val" id="metaPid">--</span></div>
+    <div><b>自动刷新</b><span class="val">每 5 秒</span><button id="refreshBtn" class="btn" type="button">立即刷新</button></div>
+    <div><b>页面更新于</b><span class="val" id="lastUpdate">--</span></div>
+  </section>
+
+  <footer>
+    数据来源：OneNET 物联网开放平台 · <code>GET /thingmodel/query-device-property</code><br>
+    提示：本页面每 5 秒向 OneNET 拉取一次设备最新属性；若设备断网或断电，超过 15 秒会显示“数据未更新”。
+  </footer>
+
+  <div id="errBox" class="err" hidden></div>
+</div>
+
+<script src="config.js"></script>
+<script>
+(function () {
+  var CFG = window.ONENET_CONFIG;
+  if (!CFG || !CFG.PRODUCT_ID || !CFG.DEVICE_NAME || !CFG.TOKEN || CFG.TOKEN.indexOf('你的') >= 0) {
+    document.getElementById('statusText').textContent = '未配置';
+    var box = document.getElementById('errBox');
+    box.hidden = false;
+    box.textContent = '缺少配置：请把 config.example.js 复制为 config.js，并填入产品 ID、设备名和 Token。';
+    return;
+  }
+  var TOKEN = CFG.TOKEN;
+  var API_URL = 'https://iot-api.heclouds.com/thingmodel/query-device-property?product_id=' +
+                encodeURIComponent(CFG.PRODUCT_ID) + '&device_name=' + encodeURIComponent(CFG.DEVICE_NAME);
+  var SET_API = 'https://iot-api.heclouds.com/thingmodel/set-device-property';
+  var META = { product_id: CFG.PRODUCT_ID, device_name: CFG.DEVICE_NAME };
+  var REFRESH_MS = 5000;
+  var STALE_MS = 15000;
+  var MAX_POINTS = 40;
+  var history = { temp: [], lux: [] };
+  var busy = false;
+  var ledState = null;   // null=未知，true=亮，false=灭
+  var ledBusy = false;
+
+  function $(id) { return document.getElementById(id); }
+
+  $('metaDevice').textContent = CFG.DEVICE_NAME;
+  $('metaPid').textContent = CFG.PRODUCT_ID;
+
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function timeStr(ms) {
+    var d = new Date(ms);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+
+  function setStatus(state, text) {
+    var dot = $('dot');
+    dot.className = 'dot' + (state ? ' ' + state : '');
+    $('statusText').textContent = text;
+  }
+
+  function showErr(msg, title) {
+    var box = $('errBox');
+    if (!msg) { box.hidden = true; box.textContent = ''; return; }
+    box.hidden = false;
+    box.textContent = (title || '读取失败') + '：' + msg;
+  }
+
+  function renderLed() {
+    var dot = $('ledDot'), txt = $('ledText');
+    var onBtn = $('ledOnBtn'), offBtn = $('ledOffBtn');
+    if (ledState === null) {
+      dot.className = 'led-dot';
+      txt.textContent = '状态未知（等待设备上报）';
+      onBtn.classList.remove('cur');
+      offBtn.classList.remove('cur');
+      return;
+    }
+    dot.className = 'led-dot ' + (ledState ? 'on' : 'off');
+    txt.textContent = ledState ? '当前：亮' : '当前：灭';
+    onBtn.classList.toggle('cur', ledState);
+    offBtn.classList.toggle('cur', !ledState);
+  }
+
+  function setLed(value) {
+    if (ledBusy) return;
+    ledBusy = true;
+    $('ledOnBtn').disabled = true;
+    $('ledOffBtn').disabled = true;
+    $('ledMsg').textContent = '正在发送指令…';
+
+    fetch(SET_API, {
+      method: 'POST',
+      headers: { 'Authorization': TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        product_id: META.product_id,
+        device_name: META.device_name,
+        params: { led: value }
+      })
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (json) {
+        if (json.code !== 0) {
+          throw new Error((json.msg || '平台返回错误') + '（code=' + json.code + '）');
+        }
+        ledState = value;
+        renderLed();
+        $('ledMsg').textContent = '指令已发送（' + (value ? '开灯' : '关灯') + '），等待设备回执…';
+        setTimeout(fetchData, 1200);
+        setTimeout(fetchData, 3500);
+      })
+      .catch(function (err) {
+        var msg = (err && err.message) ? err.message : String(err);
+        if (/Failed to fetch|NetworkError/i.test(msg)) {
+          msg += '（检查网络连接；若浏览器拦截，可改用本地服务器打开本页）';
+        }
+        $('ledMsg').textContent = '控制失败：' + msg;
+      })
+      .finally(function () {
+        ledBusy = false;
+        $('ledOnBtn').disabled = false;
+        $('ledOffBtn').disabled = false;
+      });
+  }
+
+  function parseNum(v) {
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+
+  function drawChart(canvas, data, color) {
+    var dpr = window.devicePixelRatio || 1;
+    var w = canvas.clientWidth || 300;
+    var h = 66;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // 基线
+    ctx.strokeStyle = '#e8edf5';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h - 0.5);
+    ctx.lineTo(w, h - 0.5);
+    ctx.stroke();
+
+    if (!data || data.length < 2) {
+      ctx.fillStyle = '#9aa8ba';
+      ctx.font = '11px sans-serif';
+      ctx.fillText('数据点还不够，等下一轮刷新…', 2, 22);
+      return;
+    }
+
+    var min = Math.min.apply(null, data);
+    var max = Math.max.apply(null, data);
+    if (max - min < 1e-6) { max = min + 1; min = min - 1; }
+    var padY = (max - min) * 0.15;
+    min -= padY; max += padY;
+
+    var stepX = w / (data.length - 1);
+    var startX = 0;
+
+    function x(i) { return startX + i * stepX; }
+    function y(v) { return h - 6 - (v - min) / (max - min) * (h - 14); }
+
+    // 面积
+    var grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, color + '33');
+    grad.addColorStop(1, color + '00');
+    ctx.beginPath();
+    ctx.moveTo(x(0), h - 1);
+    for (var i = 0; i < data.length; i++) ctx.lineTo(x(i), y(data[i]));
+    ctx.lineTo(x(data.length - 1), h - 1);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 折线
+    ctx.beginPath();
+    for (var j = 0; j < data.length; j++) {
+      if (j === 0) ctx.moveTo(x(j), y(data[j]));
+      else ctx.lineTo(x(j), y(data[j]));
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 末端圆点
+    var lx = x(data.length - 1), ly = y(data[data.length - 1]);
+    ctx.beginPath();
+    ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
+    ctx.fillStyle = color + '33';
+    ctx.fill();
+  }
+
+  function render() {
+    drawChart($('tempChart'), history.temp, '#e8590c');
+    drawChart($('luxChart'), history.lux, '#d99a00');
+  }
+
+  function applyData(list) {
+    var map = {};
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].identifier) map[list[i].identifier] = list[i];
+    }
+
+    var t = map['CurrentTemperature'];
+    var l = map['LightLux'];
+    var now = Date.now();
+    var newest = 0;
+
+    var led = map['led'];
+    if (led && led.value !== undefined && led.value !== null) {
+      ledState = (led.value === true || led.value === 'true' || led.value === 1 || led.value === '1');
+      renderLed();
+    }
+
+    if (t && t.value !== undefined && t.value !== null) {
+      var tv = parseNum(t.value);
+      if (tv !== null) {
+        $('tempVal').textContent = tv.toFixed(1);
+        history.temp.push(tv);
+        if (history.temp.length > MAX_POINTS) history.temp.shift();
+        if (t.time) {
+          $('tempTime').textContent = '上报时间 ' + timeStr(Number(t.time));
+          newest = Math.max(newest, Number(t.time));
+        }
+      }
+    }
+
+    if (l && l.value !== undefined && l.value !== null) {
+      var lv = parseNum(l.value);
+      if (lv !== null) {
+        $('luxVal').textContent = lv.toFixed(1);
+        history.lux.push(lv);
+        if (history.lux.length > MAX_POINTS) history.lux.shift();
+        if (l.time) {
+          $('luxTime').textContent = '上报时间 ' + timeStr(Number(l.time));
+          newest = Math.max(newest, Number(l.time));
+        }
+      }
+    }
+
+    $('lastUpdate').textContent = timeStr(now);
+    render();
+
+    if (!newest) {
+      setStatus('warn', '设备暂无数据');
+    } else {
+      var age = now - newest;
+      if (age <= STALE_MS) setStatus('ok', '设备在线 · 数据实时');
+      else setStatus('warn', '数据已 ' + Math.round(age / 1000) + ' 秒未更新');
+    }
+  }
+
+  function fetchData() {
+    if (busy) return;
+    busy = true;
+    var btn = $('refreshBtn');
+    if (btn) btn.disabled = true;
+    setStatus('', '刷新中…');
+
+    fetch(API_URL, { headers: { 'Authorization': TOKEN } })
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
+      .then(function (json) {
+        if (json.code !== 0) {
+          throw new Error((json.msg || '平台返回错误') + '（code=' + json.code + '）');
+        }
+        var list = [];
+        if (json.data && json.data.list) list = json.data.list;
+        else if (Array.isArray(json.data)) list = json.data;
+        showErr('');
+        applyData(list);
+      })
+      .catch(function (err) {
+        setStatus('bad', '读取失败');
+        var msg = (err && err.message) ? err.message : String(err);
+        if (/Failed to fetch|NetworkError/i.test(msg)) {
+          msg += '（检查网络连接；若浏览器拦截，可改用本地服务器打开本页）';
+        }
+        if (/401|token|auth/i.test(msg)) {
+          msg += '（可能是 Token 过期或鉴权失败）';
+        }
+        showErr(msg);
+      })
+      .finally(function () {
+        busy = false;
+        if (btn) btn.disabled = false;
+      });
+  }
+
+  $('refreshBtn').addEventListener('click', fetchData);
+  $('ledOnBtn').addEventListener('click', function () { setLed(true); });
+  $('ledOffBtn').addEventListener('click', function () { setLed(false); });
+  window.addEventListener('resize', render);
+
+  renderLed();
+  fetchData();
+  setInterval(fetchData, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

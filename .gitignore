@@ -1,0 +1,31 @@
+# 本地凭证（真实值永远不要提交）
+secrets.h
+config.js
+*.local.*
+
+# Keil / MDK 编译产物
+Objects/
+Listings/
+DebugConfig/
+*.uvguix.*
+*.axf
+*.o
+*.d
+*.crf
+*.dep
+*.lnp
+*.map
+*.lst
+*.sct
+*.htm
+*.bak
+*.iex
+*.tra
+*.build_log.htm
+build.log
+keilkill.bat
+
+# 其它
+.workbuddy/
+Thumbs.db
+.DS_Store
